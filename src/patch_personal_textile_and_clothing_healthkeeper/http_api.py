@@ -138,7 +138,10 @@ class PATCHRequestHandler(BaseHTTPRequestHandler):
             if method == "GET" and path.startswith("/api/v1/stains/"):
                 self._send_json(200, self.service.stain_recommendations(unquote(path.rsplit("/", 1)[1])))
                 return
-            if method == "GET" and path.startswith("/api/v1/garments/"):
+            if method == "GET" and path.startswith("/api/v1/repairs/"):
+                self._send_json(200, self.service.repair_recommendations(unquote(path.rsplit("/", 1)[1])))
+                return
+            if path.startswith("/api/v1/garments/"):
                 parts = [unquote(part) for part in path.split("/") if part]
                 if len(parts) == 5 and parts[4] == "events":
                     garment_id = parts[3]
@@ -193,9 +196,10 @@ def create_server(
     config = settings or Settings.from_env()
     config.validate()
     application = service or ClothingCareService(config.database_path)
-    handler = lambda *args, **kwargs: PATCHRequestHandler(
-        *args, service=application, settings=config, **kwargs
-    )
+
+    def handler(*args, **kwargs):
+        return PATCHRequestHandler(*args, service=application, settings=config, **kwargs)
+
     server = ThreadingHTTPServer((config.host, config.port), handler)
     server.daemon_threads = True
     return server

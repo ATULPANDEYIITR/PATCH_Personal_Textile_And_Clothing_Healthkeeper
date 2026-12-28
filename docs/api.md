@@ -11,8 +11,6 @@ The API is versioned under /api/v1. Requests with bodies must use Content-Type: 
 | GET | /healthz | HTTP process status |
 | GET | /readyz | SQLite integrity status |
 
-These two endpoints do not require bearer authentication so a local supervisor can check process readiness. Do not expose them as a detailed public diagnostics interface.
-
 ## Garments
 
 | Method | Route | Description |
@@ -28,9 +26,7 @@ List query parameters: limit (1–200, default 50), offset (zero or greater, def
 Creation fields include name, category, fabric, condition, status, brand, color, size, purchase_date, purchase_price_cents, care_interval_days and notes.
 
 Allowed categories: top, bottom, outerwear, dress, accessory, footwear, other.
-
 Allowed conditions: new, excellent, good, fair, poor.
-
 Allowed statuses: active, archived, donated, discarded.
 
 ## Care history
@@ -43,18 +39,17 @@ Allowed statuses: active, archived, donated, discarded.
 
 Event types: wash, stain, repair, wear, inspection.
 
-Care-event fields: event_type, event_date, description, cost_cents and outcome. The event date defaults to the current date. Event history is sorted newest first.
-
-## Insights and exports
+## Recommendations and insights
 
 | Method | Route | Description |
 |---|---|---|
+| GET | /api/v1/repairs/{issue} | Common repair triage |
+| GET | /api/v1/stains/{type} | General first-response stain advice |
 | GET | /api/v1/dashboard | Inventory and spend counters |
 | GET | /api/v1/lifecycle | Lifecycle age, condition, material and event distributions |
 | GET | /api/v1/care-due | Active garments whose care interval has elapsed |
 | GET | /api/v1/audit | Recent audit records (limit 1–500) |
 | GET | /api/v1/export.csv | CSV garment inventory |
-| GET | /api/v1/stains/{type} | General first-response advice for a stain category |
 
 ## Responses and errors
 

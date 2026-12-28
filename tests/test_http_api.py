@@ -35,6 +35,11 @@ def run_server(tmp_path, *, token=None, max_body=1_048_576):
     thread.start()
     return server, thread
 
+def stop_server(server, thread):
+    server.shutdown()
+    server.server_close()
+    thread.join(timeout=2)
+
 def test_api_creates_garment_and_records_care_event(tmp_path):
     server, thread = run_server(tmp_path)
     try:
@@ -49,9 +54,7 @@ def test_api_creates_garment_and_records_care_event(tmp_path):
         assert event["event_type"] == "wash"
         assert request(server, "GET", "/api/v1/garments")[0] == 200
     finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=2)
+        stop_server(server, thread)
 
 def test_api_requires_bearer_token_when_configured(tmp_path):
     token = "x" * 40
@@ -62,9 +65,7 @@ def test_api_requires_bearer_token_when_configured(tmp_path):
         assert request(server, "GET", "/api/v1/dashboard", token=token)[0] == 200
         assert request(server, "GET", "/healthz")[0] == 200
     finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=2)
+        stop_server(server, thread)
 
 def test_api_validates_body_and_returns_not_found(tmp_path):
     server, thread = run_server(tmp_path)
@@ -72,6 +73,24 @@ def test_api_validates_body_and_returns_not_found(tmp_path):
         assert request(server, "POST", "/api/v1/garments", {"name": ""})[0] == 400
         assert request(server, "GET", "/api/v1/garments/missing")[0] == 404
     finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=2)
+        stop_server(server, thread)
+
+def test_api_updates_deletes_and_recommends_repairs(tmp_path):
+    server, thread = run_server(tmp_path)
+    try:
+        status, garment = request(server, "POST", "/api/v1/garments", {
+            "name": "Cotton shirt", "fabric": "cotton"
+        })
+        assert status == 201
+        status, updated = request(server, "PATCH", f"/api/v1/garments/{garment['id']}", {
+            "condition": "fair"
+        })
+        assert status == 200
+        assert updated["condition"] == "fair"
+        status, advice = request(server, "GET", "/api/v1/repairs/button")
+        assert status == 200
+        assert advice["known_issue"] is True
+        assert request(server, "DELETE", f"/api/v1/garments/{garment['id']}")[0] == 204
+        assert request(server, "GET", f"/api/v1/garments/{garment['id']}")[0] == 404
+    finally:
+        stop_server(server, thread)

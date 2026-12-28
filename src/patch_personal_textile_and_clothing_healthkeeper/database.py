@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -60,9 +61,10 @@ class Database:
     """Owns database initialization and short-lived SQLite connections."""
 
     def __init__(self, path: str | Path):
-        self.path = str(path)
+        raw_path = str(path)
+        self.path = raw_path if raw_path == ":memory:" else str(Path(raw_path).expanduser())
         if self.path != ":memory:":
-            Path(self.path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
 
     def connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=10.0)
@@ -92,6 +94,8 @@ class Database:
                     raise
         finally:
             connection.close()
+        if self.path != ":memory:" and os.name == "posix":
+            Path(self.path).chmod(0o600)
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
