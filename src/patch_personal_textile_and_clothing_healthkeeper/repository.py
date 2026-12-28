@@ -38,9 +38,7 @@ class GarmentRepository:
     def create_garment(self, payload: dict[str, Any]) -> Garment:
         garment_id = new_id()
         now = utc_now()
-        values = {
-            "id": garment_id, **payload, "created_at": now, "updated_at": now,
-        }
+        values = {"id": garment_id, **payload, "created_at": now, "updated_at": now}
         columns = list(values)
         with self.database.transaction() as connection:
             connection.execute(
@@ -67,9 +65,7 @@ class GarmentRepository:
             clauses.append("status = 'active'")
         if search:
             pattern = f"%{search.strip()}%"
-            clauses.append(
-                "(name LIKE ? OR category LIKE ? OR fabric LIKE ? OR brand LIKE ? OR color LIKE ?)"
-            )
+            clauses.append("(name LIKE ? OR category LIKE ? OR fabric LIKE ? OR brand LIKE ? OR color LIKE ?)")
             parameters.extend([pattern] * 5)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         connection = self.database.connect()
@@ -82,10 +78,21 @@ class GarmentRepository:
         finally:
             connection.close()
 
-    def count_garments(self) -> int:
+    def count_garments(self, *, search: str | None = None, include_archived: bool = True) -> int:
+        clauses: list[str] = []
+        parameters: list[Any] = []
+        if not include_archived:
+            clauses.append("status = 'active'")
+        if search:
+            pattern = f"%{search.strip()}%"
+            clauses.append("(name LIKE ? OR category LIKE ? OR fabric LIKE ? OR brand LIKE ? OR color LIKE ?)")
+            parameters.extend([pattern] * 5)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         connection = self.database.connect()
         try:
-            return int(connection.execute("SELECT COUNT(*) FROM garments").fetchone()[0])
+            return int(connection.execute(
+                f"SELECT COUNT(*) FROM garments {where}", parameters
+            ).fetchone()[0])
         finally:
             connection.close()
 
@@ -99,9 +106,7 @@ class GarmentRepository:
             assignments = [f"{column} = ?" for column in columns]
             assignments.append("updated_at = ?")
             values = [changes[column] for column in columns] + [now, garment_id]
-            connection.execute(
-                f"UPDATE garments SET {', '.join(assignments)} WHERE id = ?", values
-            )
+            connection.execute(f"UPDATE garments SET {', '.join(assignments)} WHERE id = ?", values)
             self._audit(connection, "garment", garment_id, "updated", changes)
             return self._garment(connection, garment_id)
 
@@ -119,10 +124,8 @@ class GarmentRepository:
             connection.execute(
                 "INSERT INTO care_events(id, garment_id, event_type, event_date, description, "
                 "cost_cents, outcome, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    event_id, garment_id, payload["event_type"], payload["event_date"],
-                    payload["description"], payload["cost_cents"], payload["outcome"], now,
-                ),
+                (event_id, garment_id, payload["event_type"], payload["event_date"],
+                 payload["description"], payload["cost_cents"], payload["outcome"], now),
             )
             self._audit(connection, "care_event", event_id, "created", {"garment_id": garment_id, **payload})
             row = connection.execute("SELECT * FROM care_events WHERE id = ?", (event_id,)).fetchone()
@@ -152,25 +155,19 @@ class GarmentRepository:
                         COALESCE(
                             (SELECT MAX(e.event_date) FROM care_events e
                              WHERE e.garment_id = g.id AND e.event_type = 'wash'),
-                            g.purchase_date,
-                            substr(g.created_at, 1, 10)
+                            g.purchase_date, substr(g.created_at, 1, 10)
                         ) AS last_care_date,
                         date(
                             COALESCE(
                                 (SELECT MAX(e.event_date) FROM care_events e
                                  WHERE e.garment_id = g.id AND e.event_type = 'wash'),
-                                g.purchase_date,
-                                substr(g.created_at, 1, 10)
-                            ),
-                            '+' || g.care_interval_days || ' days'
+                                g.purchase_date, substr(g.created_at, 1, 10)
+                            ), '+' || g.care_interval_days || ' days'
                         ) AS due_date
-                    FROM garments g
-                    WHERE g.status = 'active'
+                    FROM garments g WHERE g.status = 'active'
                 )
-                WHERE due_date <= ?
-                ORDER BY due_date ASC, name COLLATE NOCASE
-                """,
-                (reference_date,),
+                WHERE due_date <= ? ORDER BY due_date ASC, name COLLATE NOCASE
+                """, (reference_date,)
             ).fetchall()
             return [dict(row) for row in rows]
         finally:
@@ -183,10 +180,7 @@ class GarmentRepository:
                 "SELECT id, entity_type, entity_id, action, occurred_at, payload_json "
                 "FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)
             ).fetchall()
-            return [
-                {**dict(row), "payload": json.loads(row["payload_json"])}
-                for row in rows
-            ]
+            return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in rows]
         finally:
             connection.close()
 
@@ -198,8 +192,7 @@ class GarmentRepository:
                 "SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active, "
                 "SUM(CASE WHEN status = 'archived' THEN 1 ELSE 0 END) AS archived, "
                 "SUM(CASE WHEN condition = 'poor' THEN 1 ELSE 0 END) AS poor_condition, "
-                "COALESCE(SUM(purchase_price_cents), 0) AS purchase_spend "
-                "FROM garments"
+                "COALESCE(SUM(purchase_price_cents), 0) AS purchase_spend FROM garments"
             ).fetchone()
             repair = connection.execute(
                 "SELECT COALESCE(SUM(cost_cents), 0) FROM care_events WHERE event_type = 'repair'"
@@ -214,5 +207,16 @@ class GarmentRepository:
                 "repair_spend_cents": int(repair or 0),
                 "care_events_total": int(event_count or 0),
             }
+        finally:
+            connection.close()
+
+    def lifecycle_rows(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        connection = self.database.connect()
+        try:
+            garments = [dict(row) for row in connection.execute("SELECT * FROM garments").fetchall()]
+            events = [dict(row) for row in connection.execute(
+                "SELECT event_type, cost_cents FROM care_events"
+            ).fetchall()]
+            return garments, events
         finally:
             connection.close()

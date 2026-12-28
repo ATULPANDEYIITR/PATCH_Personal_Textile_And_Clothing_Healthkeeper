@@ -6,8 +6,11 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Mapping
 
+from .analytics import lifecycle_report
+from .care_rules import care_guidance, stain_guidance
 from .database import Database
 from .models import validate_event_payload, validate_garment_payload
+from .recommendations import recommend_repair
 from .repository import GarmentRepository
 
 class ClothingCareService:
@@ -41,7 +44,9 @@ class ClothingCareService:
             "items": [item.to_dict() for item in items],
             "limit": limit,
             "offset": offset,
-            "total": self.repository.count_garments(),
+            "total": self.repository.count_garments(
+                search=search, include_archived=include_archived
+            ),
         }
 
     def update_garment(self, garment_id: str, changes: Mapping[str, Any]) -> dict[str, Any]:
@@ -52,9 +57,7 @@ class ClothingCareService:
         self.repository.delete_garment(garment_id)
 
     def record_event(self, garment_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
-        return self.repository.create_event(
-            garment_id, validate_event_payload(payload)
-        ).to_dict()
+        return self.repository.create_event(garment_id, validate_event_payload(payload)).to_dict()
 
     def list_events(self, garment_id: str, *, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
         if not 1 <= limit <= 500 or offset < 0:
@@ -66,16 +69,45 @@ class ClothingCareService:
     def care_due(self, as_of: date | None = None) -> list[dict[str, Any]]:
         return self.repository.list_care_due(as_of=as_of)
 
+    def care_recommendations(self, garment_id: str) -> dict[str, Any]:
+        garment = self.get_garment(garment_id)
+        return {"garment_id": garment_id, **care_guidance(garment["fabric"])}
+
+    def stain_recommendations(self, stain_type: str) -> dict[str, str]:
+        return stain_guidance(stain_type)
+
+    def repair_recommendations(
+        self, issue: str, *, condition: str = "good",
+        estimated_repair_cost_cents: int | None = None,
+        replacement_cost_cents: int | None = None,
+    ) -> dict[str, Any]:
+        return recommend_repair(
+            issue, condition=condition,
+            estimated_repair_cost_cents=estimated_repair_cost_cents,
+            replacement_cost_cents=replacement_cost_cents,
+        )
+
     def dashboard(self) -> dict[str, Any]:
         return self.repository.analytics_snapshot()
+
+    def lifecycle_report(self, as_of: date | None = None) -> dict[str, Any]:
+        garments, events = self.repository.lifecycle_rows()
+        return lifecycle_report(garments, events, as_of=as_of)
 
     def audit_events(self, *, limit: int = 100) -> list[dict[str, Any]]:
         if not 1 <= limit <= 500:
             raise ValueError("audit limit must be between 1 and 500")
         return self.repository.list_audit_events(limit=limit)
 
+    def export_csv(self) -> str:
+        from .exports import export_csv
+        return export_csv(self)
+
+    def export_json(self) -> str:
+        from .exports import export_json
+        return export_json(self)
+
     def health(self) -> dict[str, str]:
         return {"status": "ok", "database": self.database.integrity_check()}
 
-# Kept as an import alias for callers that used the original scaffold name.
 ProjectService = ClothingCareService
