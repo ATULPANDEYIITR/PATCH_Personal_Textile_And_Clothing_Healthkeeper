@@ -1,1 +1,1 @@
-﻿"""Package marker."""
+"""Compatibility garment-media namespace."""
