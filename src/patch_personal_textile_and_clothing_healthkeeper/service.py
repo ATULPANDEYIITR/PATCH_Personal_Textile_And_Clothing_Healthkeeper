@@ -110,4 +110,21 @@ class ClothingCareService:
     def health(self) -> dict[str, str]:
         return {"status": "ok", "database": self.database.integrity_check()}
 
+    # Compatibility methods for the original scaffold's ProjectService.
+    def create(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        return self.create_garment(payload)
+
+    def get(self, record_id: str) -> dict[str, Any]:
+        return self.get_garment(record_id)
+
+    def list(self) -> list[dict[str, Any]]:
+        records: list[dict[str, Any]] = []
+        offset = 0
+        while True:
+            page = self.list_garments(limit=200, offset=offset)
+            records.extend(page["items"])
+            offset += len(page["items"])
+            if not page["items"] or offset >= page["total"]:
+                return records
+
 ProjectService = ClothingCareService
