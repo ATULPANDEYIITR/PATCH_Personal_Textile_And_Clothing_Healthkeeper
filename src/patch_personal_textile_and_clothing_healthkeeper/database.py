@@ -10,7 +10,7 @@ from typing import Iterator
 SCHEMA_VERSION = 1
 
 _MIGRATION_1 = """
-CREATE TABLE garments (
+CREATE TABLE IF NOT EXISTS garments (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
     category TEXT NOT NULL,
@@ -27,11 +27,11 @@ CREATE TABLE garments (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
-CREATE INDEX idx_garments_status ON garments(status);
-CREATE INDEX idx_garments_category ON garments(category);
-CREATE INDEX idx_garments_fabric ON garments(fabric COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS idx_garments_status ON garments(status);
+CREATE INDEX IF NOT EXISTS idx_garments_category ON garments(category);
+CREATE INDEX IF NOT EXISTS idx_garments_fabric ON garments(fabric COLLATE NOCASE);
 
-CREATE TABLE care_events (
+CREATE TABLE IF NOT EXISTS care_events (
     id TEXT PRIMARY KEY,
     garment_id TEXT NOT NULL REFERENCES garments(id) ON DELETE CASCADE,
     event_type TEXT NOT NULL CHECK(event_type IN ('wash', 'stain', 'repair', 'wear', 'inspection')),
@@ -41,10 +41,10 @@ CREATE TABLE care_events (
     outcome TEXT,
     created_at TEXT NOT NULL
 );
-CREATE INDEX idx_events_garment_date ON care_events(garment_id, event_date DESC);
-CREATE INDEX idx_events_type_date ON care_events(event_type, event_date DESC);
+CREATE INDEX IF NOT EXISTS idx_events_garment_date ON care_events(garment_id, event_date DESC);
+CREATE INDEX IF NOT EXISTS idx_events_type_date ON care_events(event_type, event_date DESC);
 
-CREATE TABLE audit_log (
+CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     entity_type TEXT NOT NULL,
     entity_id TEXT NOT NULL,
@@ -52,8 +52,8 @@ CREATE TABLE audit_log (
     occurred_at TEXT NOT NULL,
     payload_json TEXT NOT NULL
 );
-CREATE INDEX idx_audit_entity ON audit_log(entity_type, entity_id, id DESC);
-CREATE INDEX idx_audit_occurred ON audit_log(occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity_type, entity_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_occurred ON audit_log(occurred_at DESC);
 """
 
 class Database:

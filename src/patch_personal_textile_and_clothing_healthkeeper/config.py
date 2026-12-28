@@ -36,8 +36,8 @@ class Settings:
     def validate(self) -> None:
         if not self.database_path:
             raise ValueError("database path must not be empty")
-        if not 1 <= self.port <= 65535:
-            raise ValueError("port must be between 1 and 65535")
+        if not 0 <= self.port <= 65535:
+            raise ValueError("port must be between 0 and 65535")
         if not 1024 <= self.max_body_bytes <= 10_485_760:
             raise ValueError("max request body must be between 1024 bytes and 10 MiB")
         try:

@@ -13,22 +13,40 @@ GARMENT_EXPORT_FIELDS = [
     "notes", "created_at", "updated_at",
 ]
 
+def _all_garments(service) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    offset = 0
+    while True:
+        page = service.list_garments(limit=200, offset=offset)
+        records.extend(page["items"])
+        offset += len(page["items"])
+        if not page["items"] or offset >= page["total"]:
+            return records
+
+def _all_events(service, garment_id: str) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    offset = 0
+    while True:
+        page = service.list_events(garment_id, limit=500, offset=offset)
+        records.extend(page)
+        offset += len(page)
+        if len(page) < 500:
+            return records
+
 def export_csv(service) -> str:
-    """Export a complete garment inventory as CSV text."""
-    inventory = service.list_garments(limit=200, offset=0)["items"]
+    """Export the complete garment inventory as CSV text."""
     output = io.StringIO(newline="")
     writer = csv.DictWriter(output, fieldnames=GARMENT_EXPORT_FIELDS, extrasaction="ignore")
     writer.writeheader()
-    writer.writerows(inventory)
+    writer.writerows(_all_garments(service))
     return output.getvalue()
 
 def export_json(service) -> str:
-    """Export garments and their care history in a portable JSON document."""
-    inventory = service.list_garments(limit=200, offset=0)["items"]
+    """Export garments and their complete care histories as JSON."""
     records: list[dict[str, Any]] = []
-    for garment in inventory:
+    for garment in _all_garments(service):
         records.append({
             "garment": garment,
-            "care_events": service.list_events(garment["id"], limit=500),
+            "care_events": _all_events(service, garment["id"]),
         })
     return json.dumps({"format_version": 1, "garments": records}, indent=2, ensure_ascii=False)

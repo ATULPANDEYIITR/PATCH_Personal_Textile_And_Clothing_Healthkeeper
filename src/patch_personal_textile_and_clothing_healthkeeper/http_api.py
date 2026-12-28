@@ -6,8 +6,8 @@ import hmac
 import json
 import logging
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlsplit
 from typing import Any
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from .config import Settings
 from .models import NotFoundError, ValidationError
@@ -30,14 +30,17 @@ class PATCHRequestHandler(BaseHTTPRequestHandler):
         logger.info("%s - %s", self.client_address[0], format_string % args)
 
     def _send_json(self, status: int, payload: Any) -> None:
-        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        body = b"" if status == 204 else json.dumps(
+            payload, ensure_ascii=False, separators=(",", ":")
+        ).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
-        self.wfile.write(body)
+        if body:
+            self.wfile.write(body)
 
     def _send_csv(self, content: str) -> None:
         body = content.encode("utf-8")
@@ -114,8 +117,7 @@ class PATCHRequestHandler(BaseHTTPRequestHandler):
                 ))
                 return
             if method == "POST" and path == "/api/v1/garments":
-                garment = self.service.create_garment(self._read_json())
-                self._send_json(201, garment)
+                self._send_json(201, self.service.create_garment(self._read_json()))
                 return
             if method == "GET" and path == "/api/v1/dashboard":
                 self._send_json(200, self.service.dashboard())
@@ -134,26 +136,24 @@ class PATCHRequestHandler(BaseHTTPRequestHandler):
                 self._send_csv(self.service.export_csv())
                 return
             if method == "GET" and path.startswith("/api/v1/stains/"):
-                stain_type = unquote(path.rsplit("/", 1)[1])
-                self._send_json(200, self.service.stain_recommendations(stain_type))
+                self._send_json(200, self.service.stain_recommendations(unquote(path.rsplit("/", 1)[1])))
                 return
-            if path.startswith("/api/v1/garments/"):
+            if method == "GET" and path.startswith("/api/v1/garments/"):
                 parts = [unquote(part) for part in path.split("/") if part]
-                if len(parts) == 4 and parts[3] == "events":
-                    garment_id = parts[2]
+                if len(parts) == 5 and parts[4] == "events":
+                    garment_id = parts[3]
                     if method == "GET":
                         limit = int(parse_qs(parsed.query).get("limit", ["100"])[0])
                         self._send_json(200, {"items": self.service.list_events(garment_id, limit=limit)})
                         return
                     if method == "POST":
-                        event = self.service.record_event(garment_id, self._read_json())
-                        self._send_json(201, event)
+                        self._send_json(201, self.service.record_event(garment_id, self._read_json()))
                         return
-                if len(parts) == 4 and parts[3] == "care" and method == "GET":
-                    self._send_json(200, self.service.care_recommendations(parts[2]))
+                if len(parts) == 5 and parts[4] == "care" and method == "GET":
+                    self._send_json(200, self.service.care_recommendations(parts[3]))
                     return
-                if len(parts) == 3:
-                    garment_id = parts[2]
+                if len(parts) == 4:
+                    garment_id = parts[3]
                     if method == "GET":
                         self._send_json(200, self.service.get_garment(garment_id))
                         return
