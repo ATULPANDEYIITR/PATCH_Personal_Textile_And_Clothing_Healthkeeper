@@ -1,1 +1,1 @@
-﻿"""Package marker."""
+"""Compatibility service namespace."""

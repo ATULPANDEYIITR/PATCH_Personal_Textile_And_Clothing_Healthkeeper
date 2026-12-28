@@ -1,0 +1,35 @@
+services:
+  patch:
+    build: .
+    image: patch-clothing-care:0.2.0
+    container_name: patch-clothing-care
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      PATCH_HOST: "0.0.0.0"
+      PATCH_PORT: "8765"
+      PATCH_DATABASE_PATH: "/data/patch.sqlite3"
+      PATCH_API_TOKEN: "${PATCH_API_TOKEN:?Set PATCH_API_TOKEN to a unique value of at least 32 characters}"
+    volumes:
+      - patch-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/readyz', timeout=2).read()"
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  patch-data:

@@ -1,1 +1,1 @@
-﻿"""Package marker."""
+"""Compatibility namespace for scaffold-era imports."""

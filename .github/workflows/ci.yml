@@ -1,15 +1,51 @@
-﻿name: Python CI
+name: PATCH quality gates
+
 on:
   push:
+    branches:
+      - "**"
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
-  test:
+  tests:
+    name: Tests (Python version matrix)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install project and development tools
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+      - name: Compile all Python modules
+        run: python -m compileall -q src app tests
+      - name: Lint
+        run: ruff check src app tests
+      - name: Test
+        run: pytest --cov=patch_personal_textile_and_clothing_healthkeeper --cov-report=term-missing
+
+  dependency-audit:
+    name: Dependency vulnerability audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install -e ".[dev]"
-      - run: python -m pytest
+      - name: Install project and audit tooling
+        run: python -m pip install -e ".[dev]"
+      - name: Audit installed dependencies
+        run: pip-audit --strict --skip-editable
