@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Mapping
@@ -198,3 +198,16 @@ class CareEvent:
 
 def new_id() -> str:
     return str(uuid4())
+
+
+@dataclass
+class ProjectRecord:
+    """Compatibility model retained for callers of the initial generic scaffold."""
+
+    data: dict[str, Any]
+    id: str = field(default_factory=lambda: str(uuid4()))
+    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.data, dict) or not self.data:
+            raise ValueError("data must be a non-empty dictionary")
